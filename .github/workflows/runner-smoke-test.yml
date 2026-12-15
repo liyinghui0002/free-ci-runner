@@ -1,0 +1,32 @@
+name: Free Runner Smoke Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout runner repository
+        uses: actions/checkout@v4
+
+      - name: Verify runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RUNNER_SMOKE_TEST=STARTED"
+          echo "OS=$(uname -s)"
+          echo "ARCH=$(uname -m)"
+          python --version
+          python - <<'PY'
+          import platform
+          import sys
+          print("PYTHON_RUNTIME=OK")
+          print("PYTHON_VERSION=" + platform.python_version())
+          print("EXECUTABLE_PRESENT=" + str(bool(sys.executable)))
+          PY
+          echo "RUNNER_SMOKE_TEST=PASSED"
