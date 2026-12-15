@@ -1,6 +1,9 @@
 name: Free Runner Smoke Test
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
