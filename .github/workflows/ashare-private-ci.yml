@@ -1,0 +1,93 @@
+name: A-share Private Source CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Private A-share repository branch, tag, or commit SHA
+        required: true
+        type: string
+        default: work/strategy-feature-framework-20261216
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ashare-private-ci-${{ inputs.source_ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-private-source:
+    name: Test private A-share source on public standard runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check read-only private repository token
+        shell: bash
+        env:
+          ASHARE_READ_TOKEN: ${{ secrets.ASHARE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ASHARE_READ_TOKEN:-}" ]]; then
+            echo "RUNNER_CONFIG=BLOCKED_MISSING_ASHARE_READ_TOKEN"
+            exit 2
+          fi
+          echo "RUNNER_CONFIG=TOKEN_PRESENT"
+
+      - name: Checkout private A-share source
+        uses: actions/checkout@v4
+        with:
+          repository: liyinghui0002/a-share-independent-system
+          ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.ASHARE_READ_TOKEN }}
+          path: private-source
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run tests with private diagnostics suppressed
+        shell: bash
+        working-directory: private-source
+        run: |
+          set +e
+          python -m unittest discover -s tests -q > "$RUNNER_TEMP/ashare-unittest.log" 2>&1
+          test_status=$?
+          set -e
+          test_count="$(sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\}.*/\1/p' "$RUNNER_TEMP/ashare-unittest.log" | tail -n 1)"
+          failure_count="$(grep -cE '^FAIL:' "$RUNNER_TEMP/ashare-unittest.log" || true)"
+          error_count="$(grep -cE '^ERROR:' "$RUNNER_TEMP/ashare-unittest.log" || true)"
+          echo "TEST_SUITE_EXIT=$test_status"
+          echo "TESTS_RUN=${test_count:-unknown}"
+          echo "TEST_FAILURE_COUNT=$failure_count"
+          echo "TEST_ERROR_COUNT=$error_count"
+          if [[ "$test_status" -eq 0 ]]; then
+            echo "TEST_SUITE=PASSED"
+          else
+            echo "TEST_SUITE=FAILED"
+            exit "$test_status"
+          fi
+
+      - name: Run CLI self-check without exposing diagnostics
+        shell: bash
+        working-directory: private-source
+        run: |
+          if python -m ashare.cli self-check > "$RUNNER_TEMP/ashare-self-check.log" 2>&1; then
+            echo "CLI_SELF_CHECK=PASSED"
+          else
+            echo "CLI_SELF_CHECK=FAILED"
+            exit 1
+          fi
+
+      - name: Run CLI demo without exposing diagnostics
+        shell: bash
+        working-directory: private-source
+        run: |
+          if python -m ashare.cli demo > "$RUNNER_TEMP/ashare-demo.log" 2>&1; then
+            echo "CLI_DEMO=PASSED"
+          else
+            echo "CLI_DEMO=FAILED"
+            exit 1
+          fi
