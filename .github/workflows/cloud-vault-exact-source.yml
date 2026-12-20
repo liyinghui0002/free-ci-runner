@@ -1,0 +1,62 @@
+name: Private Cloud Vault exact-source validation
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/cloud-vault-exact-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-vault-exact-source-validation
+  cancel-in-progress: true
+
+jobs:
+  validate-private-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout private Cloud Vault source at reviewed commit
+        uses: actions/checkout@v4
+        with:
+          repository: liyinghui0002/ai-cloud-workstation
+          ref: a827d5482ea4f48d921ef0be03f38cc16fea7671
+          token: ${{ secrets.GPT_CLOUD_VAULT_DEPLOY_KEY }}
+          path: private-source
+          persist-credentials: false
+
+      - name: Verify exact source revision
+        working-directory: private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          expected="a827d5482ea4f48d921ef0be03f38cc16fea7671"
+          test "$actual" = "$expected"
+          echo "SOURCE_SHA=$actual"
+          echo "SOURCE_CHECKOUT=VERIFIED"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Cloud Vault Worker and task tests
+        working-directory: private-source/cloud-vault
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test
+
+      - name: Verify JavaScript syntax
+        working-directory: private-source/cloud-vault
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check src/index.js
+          node --check src/task-queue.js
+          node --check client/agent-bootstrap.mjs
